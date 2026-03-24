@@ -1,0 +1,7 @@
+python-telegram-bot
+groq
+feedparser
+beautifulsoup4
+requests
+python-dotenv
+pytz
