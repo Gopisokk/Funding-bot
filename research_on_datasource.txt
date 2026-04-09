@@ -1,0 +1,502 @@
+Here's the full breakdown across all four tabs. A quick summary of the key points:
+
+**For India**, Entrackr is known for hard-hitting news, early scoops, and precise breakdowns of funding activity, often reporting on startup closures and funding mishaps that others shy away from — making it your highest-signal source. Inc42's RSS is at `inc42.com/feed` and YourStory's is at `yourstory.com/feed`.
+
+**For the US**, TechCrunch's core strength is speed on funding announcements — their writers build relationships with founders and VCs to break news first, and in 2025 alone they tracked over 100 new tech unicorns. Use `techcrunch.com/category/startups/feed/` for the focused startups feed.
+
+**The two most underrated free structured sources:**
+
+- **SEC EDGAR Form D** — every US startup raising a VC round is legally required to file a Form D with the SEC. This is free, JSON-queryable, and contains the actual issuer + investor names. Far more authoritative than scraping news.
+- **MCA21 + Entrackr Fintrackr** — for India, company directors and shareholder changes are filed with the Ministry of Corporate Affairs. Entrackr's Fintrackr surface parses this for you.
+
+**On founder/contact info**: For entirely free/open data for research, use OpenCorporates, Wikidata, and national open registries — accept sparser coverage and more data cleaning. Crunchbase free tier is the best enrichment layer for linking company names to founder profiles.
+
+
+The Pipeline Tips tab has the recommended 4-step architecture. Want me to write the actual Python code for any step — RSS ingestion, NLP extraction, SEC EDGAR query, or the daily digest sender?
+Architecting a Zero-Cost, Automated Startup Funding Intelligence Pipeline: United States and India
+The venture capital and startup funding ecosystems in the United States and India represent two of the most dynamic, highly capitalized, and rapidly evolving financial markets globally. Tracking capital flows, identifying newly funded enterprises, and extracting actionable founder contact data in real-time presents a significant operational and data-engineering challenge. Historically, this level of granular financial intelligence was gatekept by premium data aggregators and elite financial terminals commanding substantial recurring subscription fees. However, the proliferation of Really Simple Syndication (RSS) technologies, open-source governmental application programming interfaces (APIs), and commercial platforms offering generous freemium access tiers has fundamentally democratized access to this proprietary data.
+
+Developing a fully automated pipeline capable of capturing, structuring, and enriching startup funding events daily—strictly without incurring recurring software-as-a-service (SaaS) expenses—requires a sophisticated orchestration of disparate data sources. This intelligence architecture must account for the inherent fragmentation of private market reporting, where data originates as unstructured journalistic prose, transitions into structured regulatory filings, and finally requires cross-referencing against specialized firmographic databases to append actionable contact metadata. This report delivers an exhaustive technical, analytical, and architectural evaluation of the best free data sources available for tracking startup funding in the US and Indian markets. It meticulously examines RSS feeds from leading financial media, official regulatory APIs, open-source community datasets, and advanced contact enrichment platforms, ultimately synthesizing a blueprint for a fully automated, zero-cost extraction architecture.
+
+The Paradigm Shift in Venture Capital Data Aggregation and Ingestion
+The fundamental nature of private market financial reporting differs significantly from public equity markets. Because private companies are not subject to the continuous disclosure requirements of publicly traded entities, their funding rounds are typically announced through highly orchestrated strategic public relations campaigns designed to maximize media exposure, or they are discovered through mandatory, yet temporally delayed, regulatory filings. Consequently, an automated tracking system must inherently account for two distinct types of data streams: leading indicators and lagging indicators.
+
+Leading indicators primarily consist of digital media publications, technology journalism outlets, and industry-specific newsletters. Startups frequently provide exclusive rights to news organizations to announce a Seed, Series A, or later-stage funding round to generate momentum for recruitment or customer acquisition. These announcements are immediately broadcast via RSS feeds, making them the absolute fastest method to identify a liquidity event in the market. However, this data is inherently unstructured, embedded within narrative journalism, riddled with editorial noise, and frequently lacks the direct contact information of the founding team. Extracting value from these leading indicators requires advanced natural language processing (NLP) to parse the prose into structured data schemas.   
+
+Lagging indicators, conversely, comprise official government registries, regulatory databases, and open-source compliance portals. In the United States, companies raising capital under certain exemptions must file a Form D with the Securities and Exchange Commission (SEC). In India, capital infusions require filings with the Ministry of Corporate Affairs (MCA) and subsequent updates to portals like Startup India. While these regulatory endpoints offer unparalleled accuracy and highly structured firmographic data, they suffer from significant temporal delays, as filings often occur days or weeks after the capital has officially changed hands and the press releases have been published.   
+
+To build a robust, zero-cost intelligence pipeline, the architecture must ingest real-time unstructured media feeds, utilize large language models (LLMs) to extract named entities, cross-reference these entities against structured regulatory APIs for financial verification, and finally route the structured output through contact enrichment APIs to append founder details and email addresses. The following sections dissect the specific sources required to construct this multi-stage pipeline.
+
+Primary Leading Indicators: Media Syndication and Unstructured RSS Feeds
+Media syndication via RSS remains the most immediate, accessible, and comprehensive vector for identifying new funding rounds globally. An RSS feed provides a machine-readable XML format that updates automatically when a publisher releases new content, bypassing the need for computationally expensive and fragile web scraping of homepage HTML. For a data pipeline, monitoring specific, categorized RSS feeds allows for the instant, event-driven triggering of downstream extraction workflows.
+
+United States and Global Technology Media Feeds
+The US technology media landscape is highly consolidated, with a select few dominant publications serving as the primary distribution channels for venture capital announcements. Extracting data from these sources requires navigating varying levels of editorial noise and feed categorization.
+
+TechCrunch is widely considered the premier publication for early-stage startup funding announcements globally, with a massive emphasis on the US market and Silicon Valley ecosystem. The publication maintains highly granular RSS feeds categorized by industry, technology vertical, and event type, which significantly aids in noise reduction before data ingestion. The platform provides a dedicated funding feed at https://techcrunch.com/funding/feed/, which is the most critical ingestion point for a US-focused pipeline. Additionally, their general startups feed at https://techcrunch.com/startups/feed/ captures broader ecosystem news that occasionally encompasses stealth mode launches or undisclosed capital raises. The data quality regarding round sizes and lead investors is exceptionally high, with a publication frequency of dozens of articles daily. The primary operational advantage of TechCrunch is its instantaneous reporting on both major mega-rounds and obscure micro-seed events. However, the data is entirely unstructured text, and founder contact information is virtually never included in the XML payload, strictly requiring secondary extraction via NLP and enrichment APIs.   
+
+VentureBeat serves as a highly specialized secondary source, focusing extensively on transformative enterprise technologies, particularly artificial intelligence, enterprise software, data analytics, and gaming. It is a critical source for tracking B2B software funding. VentureBeat recently modernized its RSS infrastructure, migrating away from legacy Feedburner systems to native routing to ensure stability. The optimal ingestion points include their AI-specific feed at https://venturebeat.com/category/ai/feed/ and their general business feed at http://feeds.venturebeat.com/business. VentureBeat maintains rigorous journalistic standards, publishing approximately 45 to 50 stories per day across all categories. The platform excels in providing deep contextual analysis of the funding event, offering highly reliable data points regarding post-money valuations and the strategic intent of the participating venture capital firms. Similar to TechCrunch, the pipeline must deploy advanced text parsing to extract actionable variables such as the company's primary web domain and the chief executive's name from the article body.   
+
+Crunchbase News operates as the editorial arm of the ubiquitous Crunchbase commercial database. While the core database requires expensive licensing, Crunchbase News publishes daily, highly structured summaries of major funding events, venture trends, and macroeconomic capital flows for free. The publication's RSS feeds, such as their general feed at https://news.crunchbase.com/feed/ or specific verticals like https://news.crunchbase.com/sections/ai/feed/, offer elite data quality. Because the publication is inherently tied to a quantitative data provider, the reporting is highly precise. The primary advantage of monitoring Crunchbase News is its tendency to publish daily funding digests. This aggregation reduces the number of HTTP requests a downstream pipeline needs to make, allowing a single LLM prompt to extract multiple startup funding events from a single article payload. However, it may overlook smaller, stealth, or obscure seed rounds that lack the public relations infrastructure to notify major media desks.   
+
+Axios Pro Rata, authored by industry veteran Dan Primack, is the definitive, industry-standard daily newsletter for venture capital, private equity, and mergers and acquisitions professionals. The newsletter consistently breaks embargoed funding news before it reaches mainstream sites like TechCrunch. However, extracting this data programmatically presents a technical hurdle. Axios utilizes proprietary newsletter distribution systems, making direct, native RSS feeds for specific newsletters like Pro Rata challenging to extract without a paid Axios Pro subscription. To bypass this within a zero-cost architecture, developers must utilize workarounds. This involves targeting the primary technology feed at https://www.axios.com/technology  or employing free third-party RSS generation applications (such as RSS.app) targeting the newsletter landing pages at https://www.axios.com/newsletters. Alternative solutions like Readless.app demonstrate the market demand for parsing and aggregating these specific newsletters into predictable daily digests.   
+
+StrictlyVC operates as another highly influential daily publication covering the Silicon Valley venture scene. While the written newsletter does not natively broadcast an accessible RSS feed for automated ingestion, their media ecosystem includes a podcast whose distribution utilizes standard RSS syndication (e.g., https://feeds.buzzsprout.com/850276.rss). To capture the text data reliably, pipeline architects must establish an auto-forwarding rule from a dedicated subscribed email inbox to an email-to-webhook parsing service (such as those natively available in automation platforms like Zapier or n8n). This transforms the daily email payload into a JSON object that the pipeline can process. StrictlyVC provides unmatched nuance on funding mechanics, but the ingestion requires complex email parsing rather than a simple HTTP GET request to an XML endpoint. Furthermore, Fortune's Term Sheet offers similar elite-level deal coverage, with broader feeds accessible via http://fortune.com/feed/.   
+
+US Media Source	Content Focus	Optimal RSS Ingestion URL	Noise Level	Pipeline Utility & Extraction Notes
+TechCrunch	Broad Tech & VC	techcrunch.com/funding/feed/	Medium	Immediate discovery of general US deals. Requires heavy NLP extraction.
+VentureBeat	B2B, Enterprise, AI	venturebeat.com/category/ai/feed/	Low	High-fidelity data for enterprise software deals.
+Crunchbase News	VC Trends & Digests	news.crunchbase.com/feed/	Low	Daily aggregations reduce pipeline HTTP requests.
+Axios Pro Rata	VC, PE, M&A	Third-party generation required	Low	Elite early-warning signals; requires RSS generator tools.
+StrictlyVC	Silicon Valley VC	Webhook email parsing required	Low	Nuanced deal context; requires complex email-to-JSON routing.
+Indian Technology Media and Ecosystem Trackers
+The Indian startup ecosystem currently ranks as the third-largest globally, characterized by aggressive capital deployment, a massive volume of early-stage ventures, and a highly competitive domestic media landscape. Monitoring this market relies exclusively on specialized domestic publications, as global platforms like TechCrunch frequently overlook early-stage or regional Indian funding rounds.   
+
+Inc42 operates as the premier media and intelligence platform dedicated entirely to the Indian internet economy. It is universally regarded as the most authoritative source for real-time domestic funding events. The platform provides a direct main feed at http://inc42.com/feed and a highly specific startups category feed at http://inc42.com/category/startups/feed. The data quality is exceptional, featuring frequent daily updates that capture the entire spectrum of capital allocation, from pre-seed regional micro-rounds to multi-billion-dollar unicorn valuations orchestrated by global sovereign wealth funds. The primary advantage of Inc42 is its granular focus on the domestic market, frequently reporting on rounds entirely ignored by Western media. However, the sheer volume of data can overload a processing pipeline, and the feed often includes non-funding editorial content, opinion pieces, and policy analysis. Consequently, the pipeline must implement aggressive keyword filtering logic (e.g., requiring the presence of terms like "raises," "secures," "Series," "valuation," or "seed" within the XML <title> or <description> tags) before initiating the expensive LLM extraction phase.   
+
+YourStory is arguably the highest-volume publisher of startup narratives, founder profiles, and funding announcements in India, positioning itself as the definitive narrative platform for the domestic ecosystem. The publication broadcasts its content via its main feed at http://yourstory.com/feed. YourStory is generally reliable for funding announcements, though the massive scale of the publication means that the editorial rigor applied to financial verification can occasionally vary. The platform offers unmatched breadth; if an Indian startup successfully raises institutional capital, it is almost a statistical certainty that it will be documented on YourStory. The operational drawback is the extreme noise level. The platform publishes extensively on lifestyle, general consumer technology, and human-interest pieces. While they maintain a specific "Funding" category visually on their site, extracting a clean, dedicated RSS feed exclusively for that sub-directory often requires continuous maintenance or the use of third-party XML scraping tools if the native feed routing parameters change.   
+
+Entrackr provides highly actionable, deeply researched, and independent reporting on the Indian internet economy. It places a unique emphasis on uncovering financial metrics, analyzing unit economics, and verifying funding rounds through corporate filings rather than relying solely on press releases. The publication's feed is accessible at https://entrackr.com/feed/. Entrackr's data quality is considered exceptionally high and trustworthy within the industry. The platform is renowned for publishing detailed "Weekly Funding Reports" and "Monthly Funding Reports" that meticulously aggregate all domestic venture activity. These aggregated reports significantly reduce the computational load and failure surface area of an automated data pipeline. Instead of constantly polling and parsing 50 daily individual articles, an efficient system architecture can be programmed to specifically isolate and ingest the weekly summary tables, instantly acquiring a verified batch of funding data. The trade-off is a slight reduction in the hyper-immediate "breaking news" velocity compared to Inc42, leaning more toward thorough, delayed, and highly accurate aggregation.   
+
+Indian Media Source	Content Focus	Optimal RSS Ingestion URL	Noise Level	Pipeline Utility & Extraction Notes
+Inc42	India Startup Economy	inc42.com/category/startups/feed	Medium	Fastest real-time discovery of domestic rounds. Requires keyword filters.
+Entrackr	Verified VC & Financials	entrackr.com/feed/	Low	Optimal for ingesting weekly/monthly aggregated, verified funding tables.
+YourStory	Broad Startup Narratives	yourstory.com/feed	Very High	Unmatched breadth of coverage but demands rigorous negative-keyword filtering.
+Algorithmic Aggregation via Google News RSS
+To cast the widest possible net and capture funding announcements from obscure local business journals, specialized industry blogs, or direct press release wires (such as PR Newswire or Business Wire), utilizing customized Google News RSS feeds is highly effective and entirely free. Google News permits the creation of highly specific, parameter-driven boolean search feeds that can monitor the entire indexed web for specific funding events.   
+
+For the United States market, a pipeline can ingest a parameterized URL such as https://news.google.com/rss/search?q="seed+funding"+OR+"Series+A"+startup&hl=en-US&gl=US&ceid=US:en. For the Indian market, the geographic and language parameters can be adjusted to https://news.google.com/rss/search?q="raised"+startup+funding+India&hl=en-IN&gl=IN&ceid=IN:en. The data quality derived from these feeds is highly variable, as the accuracy depends entirely on the original source publication indexed by Google. The primary advantage is infinite customization through advanced search operators, allowing the pipeline to capture press releases published directly by the startups themselves, bypassing media gatekeepers.   
+
+However, this approach introduces severe technical complexities. The noise levels are extreme, requiring sophisticated LLM filtering. Furthermore, Google News RSS XML payloads encode the destination article links with proprietary tracking parameters and base64 strings to route traffic through their analytics servers. A robust pipeline must incorporate a dedicated decoding function or middleware script to extract the true, clean destination URL before attempting to scrape the article content. Failure to decode these URLs results in the downstream web scraper being blocked by Google's bot-mitigation infrastructure.   
+
+Transforming Unstructured Prose into Structured Intelligence
+The fundamental limitation of all aforementioned RSS feeds is that they provide unstructured textual narratives. An RSS payload typically contains only a <title>, a <link>, a <description>, and a <pubDate>. This raw XML is insufficient for a database designed to track quantitative venture capital metrics and trigger automated outreach. To convert this journalistic prose into structured intelligence, the pipeline must implement an advanced extraction layer utilizing Large Language Models (LLMs) paired with specialized web scraping infrastructure.   
+
+The automated transformation process operates through a highly orchestrated sequence of events. First, the workflow engine (such as n8n, Make.com, or a custom Python Celery worker) is triggered by the RSS parser detecting a new item in the feed. A lightweight, deterministic script immediately evaluates the <title> and <description> against a robust dictionary of negative keywords (e.g., "acquisition," "IPO," "review," "opinion," "fraud") and positive keywords (e.g., "raises," "secures," "Series A," "Seed," "venture") to instantly discard irrelevant news and conserve computational resources.   
+
+Once an article passes the heuristic filter, the pipeline utilizes a headless browser or a residential proxy network (such as Bright Data or ScraperAPI) to navigate to the decoded article <link>. The proxy network is critical to bypass publisher paywalls and bot-protection mechanisms (like Cloudflare). The system extracts the full HTML body, stripping away navigational elements, advertisements, and JavaScript to produce a clean markdown or raw text payload.   
+
+This clean text is subsequently passed via API to a low-cost, high-speed LLM endpoint (such as OpenAI's GPT-4o-mini or Anthropic's Claude 3 Haiku). The system prompt mathematically instructs the model to act as a strict financial data extraction engine. The LLM is commanded to read the text and return a strictly formatted JSON object, forbidding any conversational output. The expected schema must include specific keys: company_name, funding_amount, funding_stage, lead_investor, participating_investors, and founder_names.   
+
+This methodology successfully bridges the chasm between free, unstructured media consumption and structured database generation, accomplishing instantaneously what previously required vast teams of human data entry analysts. However, while this intelligent extraction accurately identifies the names of the founders, it fundamentally cannot provide their direct contact information (which is never published in press releases to avoid spam), nor does it guarantee the absolute legal accuracy of the funding amount, which can sometimes be strategically inflated by public relations firms. To resolve these critical gaps, the pipeline must sequentially integrate with official regulatory endpoints and firmographic enrichment APIs.
+
+The Ground Truth: Official Government and Regulatory APIs
+While media reports provide real-time alerts and narrative context, official regulatory filings provide immutable legal truth. Startups are legally obligated to report capital raises to federal authorities, and governments are increasingly making this structured data available via free, public API endpoints. Integrating these APIs shifts the pipeline's data from "claimed" metrics to "verified" metrics.
+
+United States: SEC EDGAR Database and Federal Spending
+In the United States, when a private company raises capital (such as a Seed or Series A round), it typically relies on an exemption from registering its securities with the public markets. This specific exemption legally requires the entity to file a "Form D" Notice of Exempt Offering of Securities with the Securities and Exchange Commission (SEC) within 15 days of the first sale of securities.   
+
+The SEC provides a robust, entirely free RESTful API through its EDGAR Business Office, allowing the public and automated systems to access comprehensive corporate financial disclosures without requiring API keys or authentication for basic data retrieval. The architecture accesses this data via the primary submission endpoint: https://data.sec.gov/submissions/CIK##########.json, where the CIK represents the unique 10-digit Central Index Key of the reporting entity.   
+
+Within the pipeline workflow, when the LLM successfully extracts a company_name from a TechCrunch article, the system executes a programmatic search against the SEC entity database to resolve the colloquial startup name to its registered CIK. Once located, the system queries the submission API to download the JSON-formatted Form D data. This filing provides the exact, legally verified amount of capital raised, the date of the sale, and crucially, the legal names and corporate addresses of the executive officers and directors, confirming the identity of the founders and board members. The utilization of the SEC EDGAR API offers unmatched financial accuracy and completely eliminates reliance on expensive commercial data providers for historical funding metrics. The primary limitation is the temporal lag; filings can be delayed by up to 15 days post-transaction, meaning the database must be designed for eventual consistency, updating records as filings become public.   
+
+Additionally, for startups receiving non-dilutive federal grants, research subsidies, or government contracts, the pipeline can query the api.usaspending.gov endpoint, which provides comprehensive, structured data on all federal financial assistance.   
+
+India: Ministry of Corporate Affairs and the Startup India Portal
+The regulatory landscape in India presents different technical challenges. Indian corporate law requires companies to file extensive documentation regarding share allotments, board resolutions, and capital structure alterations with the Ministry of Corporate Affairs (MCA).
+
+The Government of India has modernized its digital infrastructure, launching the API Setu platform, an Open API initiative designed to enable transparent, secure information sharing across applications. However, accessing raw, real-time MCA filings programmatically often requires navigating complex bureaucratic access controls or utilizing authorized third-party commercial intermediaries (such as InstaFinancials or Surepass). These intermediaries provide excellent APIs for document pulling and Director Identification Number (DIN) verification, but they generally charge per-call usage fees beyond a basic free tier, violating the zero-cost requirement of the pipeline.   
+
+The optimal, entirely free strategy for extracting verified Indian regulatory data involves deploying community-built open-source web scrapers against the official Startup India portal. The Startup India initiative serves as the central governmental database for officially recognized Indian startups. It contains highly structured data, including the business's current lifecycle stage (Ideation, Validation, Early Traction, Scaling), specific sector classification, geographic location, and verified founding details.   
+
+Because direct, unlimited API access to the MCA database is restricted without commercial licensing, developers rely on open-source repositories available on GitHub (such as startup-india-scraper). These repositories provide Python-based Selenium or BeautifulSoup scripts specifically designed to automate the extraction of verified company profiles from the Startup India portal. These tools autonomously handle pagination, parse the HTML, and convert the regulatory data into structured JSON or CSV formats suitable for database ingestion. This approach ensures the pipeline accesses verified government data, confirming the legitimacy of the startup. However, similar to the SEC, this data lags behind media announcements, and the scraping of government portals must be carefully rate-limited with randomized delays to avoid IP bans and comply with server capacity constraints.   
+
+Regulatory Data Source	Region	Access Mechanism	Data Acquired	Pipeline Limitations
+SEC EDGAR Form D	US	Free REST API (data.sec.gov)	Verified capital raised, executive names, corporate address.	Up to 15-day filing delay; requires CIK resolution.
+USA Spending API	US	Free REST API (api.usaspending.gov)	Non-dilutive federal grants and contracts.	Limited to government-funded entities.
+MCA Registry	India	Commercial API / API Setu	Complete corporate filings, share allotments, DIN verification.	Requires paid intermediaries for scale.
+Startup India Portal	India	Open-source Python Scrapers	Business stage, sector, verified founders, location.	Scraping requires proxy rotation and rate limiting.
+Firmographic Resolution and Open Commercial Datasets
+Once a newly funded company is identified via RSS and its financial details are verified via regulatory filings, the pipeline requires firmographic enrichment. Firmographic data includes the company's precise web domain, exact industry vertical, estimated employee count, and current operational status. While premium providers dominate this sector, several free APIs and open datasets remain highly viable for an automated architecture.
+
+Crunchbase Open Data serves as the foundational element for this stage. While the live Crunchbase REST API is heavily commercialized and restricted for free users, the company maintains an "Open Data Map" providing bulk CSV exports and a Basic API for registered users under specific public licensing agreements. The Open Data dataset includes essential data points: the unique Crunchbase ID, company legal name, URL/web address, regional location, a brief text description, industry categories, and the founding date. This dataset can be downloaded periodically (e.g., monthly) directly from their platform or via Kaggle and GitHub repositories that mirror the public data for data science applications. Within the pipeline, this dataset acts as a localized lookup table. When the LLM extracts a colloquial company name from an article, the pipeline queries the local Crunchbase CSV to instantly resolve the name to its official web domain, which is a mandatory prerequisite for the subsequent email enrichment phase.   
+
+OpenCorporates operates as the largest open database of companies globally, aggregating corporate registry data from over 140 disparate jurisdictions into a standardized format. The platform offers a powerful REST API that allows automated systems to search for companies and retrieve standardized corporate information. The standard free tier generously caps usage at 500 API calls per month, provided the developer registers for an API key. For a pipeline processing dozens of startups daily, this limit requires careful management. The system should only query OpenCorporates when the SEC or Startup India searches fail to return a conclusive match. OpenCorporates is excellent for verifying complex international entity structures and confirming legal incorporation details, but it provides no financial enrichment, funding data, or direct contact information for executives.   
+
+The Post-Clearbit Era: Extracting Founder Contact Information
+The final, and arguably most technically complex, stage of the intelligence pipeline is acquiring the direct email addresses and social profiles of the startup's founders. Historically, data engineers relied heavily on Clearbit's generous free API tiers to instantly enrich domains with executive emails, LinkedIn profiles, and technographic data. However, following HubSpot's acquisition of Clearbit and its subsequent integration into the "Breeze Intelligence" suite, all standalone free tiers, including the free API access for small development teams, were permanently shut down.   
+
+This sudden market contraction forces an automated pipeline to abandon single-source enrichment and adopt a resilient "waterfall" methodology. The pipeline must sequentially query a curated list of commercial APIs that still offer usable free tiers, gracefully falling back to the next provider until a successful data match is found, thereby maximizing the aggregate monthly free limits across multiple services.
+
+Commercial APIs with Viable Free Tiers
+Landbase has rapidly positioned itself as a premier standalone alternative to the newly walled-garden Clearbit ecosystem, offering advanced audience discovery and AI-powered firmographic enrichment. The platform's free tier currently permits 500 workflow runs per month without requiring a login or payment credential. Within the pipeline, Landbase serves as the primary enrichment query. It is capable of executing prompt-based searches and exporting comprehensive contact profiles based on the company domain. For a highly targeted daily pipeline processing 10 to 15 newly funded startups a day, Landbase's 500-run limit provides a sustainable, zero-cost foundation for extracting leadership data.   
+
+The Product Hunt GraphQL API provides an unconventional but highly effective mechanism for identifying startup founders, particularly in the B2B SaaS and consumer technology sectors. Many early-stage startups synchronize their product launches on Product Hunt with their public funding announcements. The Product Hunt API (v2) utilizes modern GraphQL architecture and provides comprehensive data on newly launched products, including the detailed profiles of the "makers" (the founding team and early engineers) and their associated social media links, specifically Twitter and LinkedIn. The data quality is exceptionally high because it is self-submitted and maintained by the founders themselves. The pipeline can query the API using the startup's name; if a match is found, the system instantly extracts the makers' active social profiles. The limitation is breadth; not every funded startup launches on Product Hunt, making it a powerful but narrowly focused tool.   
+
+Apollo.io operates a massive, industry-leading database of over 275 million B2B contacts. While it is primarily a comprehensive sales engagement platform, it does offer API access. However, the free tier provides a lifetime limit of only 100 email export credits, rendering the free API virtually useless for a sustainable, daily automated pipeline. Furthermore, their API imposes strict daily rate limits (600 calls for the free and basic plans). While highly accurate, Apollo must be viewed as a future paid upgrade path rather than a sustainable zero-cost solution for automated, continuous extraction.   
+
+Deterministic Email Pattern Generation
+When proprietary databases fail to return an exact contact record, the pipeline's terminal enrichment phase relies on deterministic pattern matching and SMTP verification. Platforms such as Hunter.io and Skrapp.io specialize in email format prediction based on a company's domain.   
+
+Both platforms offer 50 free search credits per month on their base tiers. A pipeline uses these tools selectively to conserve credits. The process is entirely automated: the LLM extracts the founder's name ("Jane Doe") from the TechCrunch article, and the Crunchbase Open Dataset provides the domain ("examplecorp.com"). The pipeline then queries the Hunter.io API using these parameters. The API analyzes the domain's historical nomenclature patterns (e.g., predicting a first.last@domain.com structure) and pings the company's mail server to verify the address without sending an actual email. By chaining together multiple free accounts or combining services (Hunter, Skrapp, Snov.io), developers can aggregate a respectable monthly query volume at zero cost.   
+
+Enrichment Platform	Primary Data Type	Free Tier Constraints	Pipeline Role & Execution Strategy
+Landbase	Founder Info & Firmographics	500 runs / month	Primary waterfall query for extracting leadership metadata.
+Product Hunt	Maker Social Profiles (LinkedIn/Twitter)	Free (Standard API Rate Limits)	Secondary query for extracting active social URLs for B2B/SaaS startups.
+Hunter.io / Skrapp.io	Verified Email Addresses	50 credits / month (each)	Terminal waterfall query; uses LLM-extracted names to predict email patterns.
+Apollo.io	Comprehensive B2B Database	100 lifetime credits	Insufficient for continuous automation; serves only as a paid upgrade path.
+Open-Source Datasets and Community Intelligence Networks
+Beyond automated API querying and scraping, the data science, venture capital, and developer communities actively maintain open-source repositories of startup funding data. Integrating these community-driven datasets serves as an excellent historical baseline, a method for back-testing pipeline accuracy, and a source for non-dilutive funding opportunities.
+
+Developers frequently publish GitHub repositories containing web scrapers tailored for specific venture platforms. For example, repositories focused on the Indian startup ecosystem provide Python scripts utilizing Selenium to extract structured data from Dealroom, Y Combinator alumni directories, and the aforementioned Startup India portal. Furthermore, community members maintain open-source directories, such as "Startup Grants India," which compile comprehensive Google Sheets tracking non-dilutive funding opportunities, government subsidies, and incubation programs. These sheets are updated collaboratively and provide immediate value for founders seeking capital outside traditional venture routes.   
+
+Kaggle hosts numerous extensive datasets, such as the widely cited "Indian Startup Funding" dataset, which documents historical funding rounds, including granular details on the industry vertical, city of incorporation, participating angel investors, and funding type (Seed, Series A, Private Equity). While these datasets are static and not updated in real-time via API, they are invaluable for training predictive machine learning models or analyzing macroeconomic venture trends over previous fiscal years. A sophisticated pipeline can periodically ingest updates to these GitHub repositories and Kaggle datasets to enrich its historical database, providing necessary context when a startup raises a subsequent round of funding.   
+
+Architecting the Final Automated Pipeline Workflow
+Synthesizing these disparate data sources, parsing mechanisms, and enrichment APIs into a cohesive, zero-cost automated architecture requires a robust workflow automation engine. Platforms such as n8n (which offers a powerful self-hosted open-source version) or Make.com are capable of executing scheduled cron jobs, handling complex HTTP requests, parsing nested JSON arrays, and interfacing seamlessly with external LLM APIs.   
+
+The optimal architecture executes a rigorous, five-phase logical progression daily:
+
+Phase 1: Ingestion, Triggering, and Deduplication
+The workflow engine is triggered by a cron job at a scheduled interval (e.g., 6:00 AM EST and 6:00 AM IST). The system executes parallel HTTP GET requests to the identified primary RSS endpoints: the TechCrunch Funding Feed, VentureBeat AI Feed, Inc42 Startups Feed, Entrackr News Feed, and the decoded Google News Boolean Feeds. The system aggregates the XML responses, parses them into standardized JSON arrays, and immediately runs a deduplication script based on the startup's name. This eliminates overlapping reporting, ensuring that when both YourStory and Inc42 report on the same Bangalore-based Seed round, the pipeline only processes the event once, saving downstream API calls and LLM tokens.
+
+Phase 2: Content Acquisition and NLP Extraction
+For each unique, deduplicated news item, the system utilizes a headless browser proxy network (such as Bright Data) to navigate to the article URL. The proxy fetches the raw HTML and strips all non-essential elements, leaving a clean text payload. This payload is transmitted via API to an LLM. The system prompt commands the model to output a strict JSON schema containing the company_name, funding_amount, funding_stage, lead_investor, and founder_names.   
+
+Phase 3: Firmographic Resolution and Regulatory Verification
+The LLM-extracted company_name is passed to the locally hosted Crunchbase Open Data CSV to resolve the company's official website URL. Simultaneously, for US entities, the name is passed to the SEC EDGAR API search endpoint. The system identifies the CIK, pulls the latest Form D filing, and compares the legally filed funding amount against the amount extracted from the media press release. This creates a high-confidence, verified data row. For Indian entities, the system triggers a background Python worker to scrape the Startup India portal to verify the entity's active status and sector categorization.   
+
+Phase 4: The Enrichment Waterfall
+Armed with the founder names and the verified company domain, the system enters the enrichment waterfall to preserve scarce free-tier API limits. The system first queries the Product Hunt GraphQL API; if a match is found, it extracts the founders' LinkedIn URLs. If no match is found, the system queries the Landbase API to identify leadership metadata, deducting one run from the 500 monthly limit. If the email address remains elusive, the system executes a final terminal query to Hunter.io, using the LLM-extracted first_name and last_name alongside the domain to deterministically predict and verify the direct email address.   
+
+Phase 5: Database Storage and Automated Distribution
+The fully structured, regulatory-verified, and enriched JSON object is pushed via a REST API to a final destination database. Utilizing a platform like Airtable or integrating with the Microsoft Graph API to append rows to an Excel sheet on OneDrive provides a highly accessible, free interface. The pipeline concludes by generating a formatted daily summary report and distributing it to stakeholders via Slack or email webhooks, delivering a proprietary feed of actionable, enriched venture capital leads.   
+
+Assessing Data Quality, Latency, and Operational Risks
+Deploying this zero-cost architecture introduces specific operational realities and data quality trade-offs that must be actively managed by the system administrator.
+
+The most significant discrepancy in startup data occurs between the "marketed capital" (the amount a company claims to have raised in a press release) and the "legal capital" (the amount legally filed with regulatory bodies). Startups routinely group previous unannounced convertible notes or venture debt into a new equity round announcement to artificially inflate the perceived size of the raise in the media. By cross-referencing media RSS feeds against the SEC EDGAR Form D API, the pipeline establishes a critical differential, providing users with the unvarnished financial reality.   
+
+Furthermore, the system must account for varying degrees of latency. The RSS ingestion phase operates with near-zero latency; media announcements are captured within minutes of publication. However, the regulatory verification phase suffers from inherent structural latency. A Form D may be filed up to 15 days after the transaction. Therefore, the database architecture must allow for "eventual consistency." A record is created immediately based on the LLM extraction of the media report, flagged as "Unverified," and updated automatically days later when the regulatory API confirms the transaction, shifting the flag to "Verified."
+
+Finally, relying on interconnected free API tiers introduces systemic fragility. If OpenCorporates alters its 500-call limit, if Google News changes its URL base64 encoding structure, or if Landbase revokes its free tier entirely (as Clearbit did), specific nodes within the pipeline will experience catastrophic failures. Robust error handling is absolutely mandatory. The system must gracefully degrade; if an enrichment API exhausts its monthly quota or times out, the pipeline should bypass that specific step and still output the foundational data (Company, Amount, Investor) derived from the media extraction, flagging the record for manual human enrichment later.   
+
+Building a comprehensive, automated system to track startup funding across the United States and India without incurring commercial data subscription costs is highly feasible. It requires abandoning monolithic, paid data terminals in favor of strategically orchestrating modular APIs, intelligent NLP scraping techniques, and resilient waterfall workflows. By integrating diverse data streams—from instantaneous media RSS to immutable government filings—organizations can transform the chaotic, unstructured flow of public relations announcements into a structured, highly actionable daily feed of proprietary venture capital intelligence.
+
+
+n8n.io
+Extract seed-funded startup data with RSS, GPT-4.1-MINI & BrightData to Excel - N8N
+Opens in a new window
+
+apify.com
+SEC EDGAR Filing Analyzer API - Apify
+Opens in a new window
+
+api.instafinancials.com
+InstaAPIs: Indian Company Data APIs, Private Company Financial Data APIs & Director APIs
+Opens in a new window
+
+startupindia.gov.in
+Knowledge Centre for States - Startup India
+Opens in a new window
+
+rss.feedspot.com
+Top 45 TechCrunch RSS Feeds
+Opens in a new window
+
+rss.app
+TechCrunch RSS Feed: Generate Feeds in Seconds | RSS.app
+Opens in a new window
+
+venturebeat.com
+VentureBeat's new RSS feed -- please update your newsreaders
+Opens in a new window
+
+rss.feedspot.com
+Top 100 Tech News RSS Feeds
+Opens in a new window
+
+rss.feedspot.com
+Top 10 VentureBeat RSS Feeds
+Opens in a new window
+
+rss.feedspot.com
+Top 100 Artificial Intelligence RSS Feeds
+Opens in a new window
+
+news.crunchbase.com
+Crunchbase News: Data-driven reporting on private markets, startups, founders, and investors
+Opens in a new window
+
+axios.com
+Axios Newsletters
+Opens in a new window
+
+axios.com
+Pro Rata Premium: Private > public - Axios
+Opens in a new window
+
+axios.com
+Pro Rata Premium: Google energy giant - Axios
+Opens in a new window
+
+rss.app
+Axios RSS Feed: Generate Feeds in Seconds | RSS.app
+Opens in a new window
+
+readless.app
+Axios Daily Digest - AM/PM/Pro Rata in One - Readless
+Opens in a new window
+
+newsletter.strictlyvc.com
+StrictlyVC: Home
+Opens in a new window
+
+strictlyvc.com
+StrictlyVC, LLC – Six months ahead.
+Opens in a new window
+
+feeds.buzzsprout.com
+StrictlyVC Download - Buzzsprout
+Opens in a new window
+
+humanizing.tech
+100+ Newsletters & RSS Feeds We Read Every Day | by Sean Everett | Humanizing Tech
+Opens in a new window
+
+gist.github.com
+News Site RSS Feeds - GitHub Gist
+Opens in a new window
+
+growthlist.co
+3,928+ Funded India Startups 2026 | Latest Funding Data - Growth List
+Opens in a new window
+
+qz.com
+The "world's biggest startup funding festival" that never was - Quartz
+Opens in a new window
+
+rss.feedspot.com
+Top 25 Indian Startup RSS Feeds
+Opens in a new window
+
+magazine9810.rssing.com
+Movers And Shakers Of The Week [July 20-25] - Inc42 Media
+Opens in a new window
+
+startups2369.rssing.com
+Startup Stories Archives - Inc42 Media - Rssing.com
+Opens in a new window
+
+yourstory.com
+YourStory | Stories about startups & entrepreneurships
+Opens in a new window
+
+rss.feedspot.com
+Top 100 Startup RSS Feeds
+Opens in a new window
+
+yourstory99.rssing.com
+YourStory RSS Feed
+Opens in a new window
+
+yourstory99.rssing.com
+YourStory RSS Feed - Rssing.com
+Opens in a new window
+
+yourstory.com
+Latest Funding News, Headlines, Stories, Opinions - YourStory.com
+Opens in a new window
+
+yourstory.com
+RSS - YourStory.com
+Opens in a new window
+
+entrackr.com
+Monthly Funding Report - Entrackr
+Opens in a new window
+
+entrackr.com
+Entrackr: Latest Startup l Technology News
+Opens in a new window
+
+entrackr.com
+Weekly Funding Report - Entrackr
+Opens in a new window
+
+newscatcherapi.com
+Google News RSS Search Parameters: The Missing Docs - NewsCatcher
+Opens in a new window
+
+n8n.io
+Extract and decode Google News RSS URLs to clean article links | n8n workflow template
+Opens in a new window
+
+youtube.com
+Scrape Names and Emails from Websites in 2 Minutes with AI - YouTube
+Opens in a new window
+
+api-bravo.edgarfiling.sec.gov
+EDGAR API Development Toolkit - SEC.gov
+Opens in a new window
+
+sec.gov
+EDGAR Application Programming Interfaces (APIs) - SEC.gov
+Opens in a new window
+
+api.usaspending.gov
+USAspending API
+Opens in a new window
+
+fiscaldata.treasury.gov
+API Documentation - U.S. Treasury Fiscal Data
+Opens in a new window
+
+apisetu.gov.in
+API Setu: Get access to thousands of APIs
+Opens in a new window
+
+surepass.io
+MCA Filed Documents Pull API - Surepass
+Opens in a new window
+
+startupindia.gov.in
+COMPENDIUM - Startup India
+Opens in a new window
+
+github.com
+Shaamiilll/startup-india-scraper: Indian Startup Scraper - Extract startup data from Startup India portal. Web scraping tool for Indian startup leads, market research & lead generation - GitHub
+Opens in a new window
+
+data.crunchbase.com
+Welcome to Crunchbase Data
+Opens in a new window
+
+data.crunchbase.com
+Using the API - Crunchbase Data
+Opens in a new window
+
+github.com
+luminati-io/Crunchbase-dataset-samples - GitHub
+Opens in a new window
+
+kaggle.com
+Crunchbase company Data | Kaggle
+Opens in a new window
+
+zephira.ai
+8 OpenCorporates Alternatives for KYB & Company Registry Lookup - Zephira.ai
+Opens in a new window
+
+npmjs.com
+opencorporates - npm
+Opens in a new window
+
+github.com
+tutorials/fetch-and-enrich-data-with-apis/README.md at master - GitHub
+Opens in a new window
+
+reddit.com
+Clearbit killed their free tier and PDL starts at $98/mo — how are you handling company enrichment for side projects? : r/SaaS - Reddit
+Opens in a new window
+
+derrick-app.com
+Clearbit Pricing 2026: Costs & Plans
+Opens in a new window
+
+clearbit.com
+Powered by Clearbit program now offers API provisioning and flexible pricing
+Opens in a new window
+
+landbase.com
+7 Clearbit Alternatives - Landbase
+Opens in a new window
+
+langbase.com
+Usage Limits - Langbase Docs
+Opens in a new window
+
+piloterr.com
+Producthunt Product Scraper API | Free Trial - Piloterr
+Opens in a new window
+
+reddit.com
+At $0.004 Cost, Get 350+ Leads of Upcoming Product Hunt Launches-Makers & Teams Included! : r/n8n - Reddit
+Opens in a new window
+
+api.producthunt.com
+Product Hunt API Documentation
+Opens in a new window
+
+bookyourdata.com
+Apollo.io Pricing in 2025: Plans and Costs - BookYourData
+Opens in a new window
+
+fullenrich.com
+Apollo.io Pricing & Plans (2025): Is it worth it ? - FullEnrich
+Opens in a new window
+
+tetriz.io
+How to use Apollo.io API? - Tetriz.io
+Opens in a new window
+
+skrapp.io
+Apollo.io Review 2025: Features, Pricing & Best Alternatives
+Opens in a new window
+
+topo.io
+The Best Email Finder Tools in 2025 - Topo.io
+Opens in a new window
+
+github.com
+startup-database · GitHub Topics
+Opens in a new window
+
+github.com
+startup-ecosystem · GitHub Topics
+Opens in a new window
+
+ycombinator.com
+Y Combinator Startups in India 2026
+Opens in a new window
+
+reddit.com
+I made a opensource directory of startup grants : r/indianstartups - Reddit
+Opens in a new window
+
+reddit.com
+UPDATE! Re: Anybody interested in a complete database of Indian Startup Grants? - Reddit
+Opens in a new window
+
+github.com
+Indian-Startup-Funding-/startup_funding.csv at gh-pages - GitHub
+Opens in a new window
+
+medium.com
+Analyzing Indian Startup Funding - by Prasoon Thakur - Medium
+
+# RSS Feeds from Startup News Sites  
+- **TechCrunch (USA):** RSS: `https://techcrunch.com/feed/`【14†L108-L115】.  Covers broad tech and startup news (including funding rounds) in a structured XML feed.  *Pros:* Very timely, high volume, trusted editorial quality. *Cons:* Global focus (less India-specific), includes non-funding tech news (noise). Data quality is high (big rounds are reliably reported【14†L108-L115】), and updates are frequent (multiple posts per day). Founder/contact details are **not** provided in the feed (only embedded in articles).  (TechCrunch also offers a **Startups** category RSS and a **Funding** tag RSS – e.g. `https://techcrunch.com/category/startups/feed/`【14†L125-L130】 or `https://techcrunch.com/tag/funding/feed/`【14†L135-L139】 – which focus more narrowly on startup and funding news.)  
+- **Inc42 (India):** RSS: `https://inc42.com/feed/`【29†L205-L211】.  Leading Indian startup news portal, covering funding, policy, and entrepreneur stories. *Pros:* India-focused content, fast coverage of local deals, generally accurate. *Cons:* Primarily Indian ecosystem (noise if you want global), occasional sponsored or membership content.  Frequency is daily. Data quality is good (Inc42 is well-regarded); founder info only appears in article text.  
+- **YourStory (India):** RSS: `https://yourstory.com/feed/`【29†L213-L221】.  India’s largest platform for startup stories. *Pros:* Extensive coverage of Indian startups, long history. *Cons:* Mixes news with entrepreneur profiles and sponsored stories. Data quality varies (some articles are pressy or anecdotal). Founder names appear in articles but no structured contact info.  
+- **Livemint – Technology (India):** RSS: `https://www.livemint.com/rss/technology`【72†L182-L184】.  Business news site’s tech section. *Pros:* High editorial quality, covers notable funding news (especially for bigger companies). *Cons:* Not startup-specific, lower volume of deals (more general tech/business news). Data is well-edited, but you’ll need to filter for startups. Founder info not given.  
+
+*Other feeds:* There are many niche feeds (e.g. TechCircle, ETtech, Entrackr) but most lack public RSS. The above covers the major free feeds. All these feeds are well-structured XML (good for automated pipelines) and updated frequently.  
+
+# Free APIs and Data Sources  
+- **News API (newsapi.org):** Simple REST API returning JSON from ~150,000 global news sources【62†L90-L99】.  *Pros:* Aggregates TechCrunch, financial press, etc., with powerful query filters; structured JSON. Free tier for development (no credit card, limited ~100 requests/day)【62†L90-L99】【62†L100-L108】. *Cons:* Rate limits and short lookback window (free plan covers ~last month). Data quality depends on source; you may need keyword filters (`venture`, `funding`, etc.) to reduce noise. Founder info is not provided – it only returns news text.  
+- **Clearbit Name-to-Domain API:** Takes a company name and returns its domain and logo; free up to 50,000 requests/month【69†L18-L20】.  *Pros:* Very high free limit, useful for normalizing company names (e.g. from news) to domains. *Cons:* Only gives domain/logo (no funding or contact data). Once you have a domain, paid Clearbit Enrichment APIs can yield company details (industry, size, logo) – but founder info is *not* exposed. Clearbit does not disclose founder names or emails for free.  
+- **Crunchbase API (USA):** Commercial startup database API (funding rounds, investors, founders, etc.)【46†L84-L93】. *Pros:* Extremely comprehensive on funding data and founders (you get founder names and funding history). *Cons:* Not free beyond trial – basic API starts ~$49/month【46†L84-L93】【46†L90-L98】, with strict rate limits. For our “no-cost” requirement, Crunchbase isn’t usable at scale. (We cite it for completeness: Crunchbase is the “most comprehensive startup funding database”【46†L84-L93】, but “expensive” and limited【46†L90-L98】.) Data quality is excellent, but free access is impractical.  
+- **OpenCorporates API:** Global open database of company records (stock exchanges, registries). *Pros:* Free tier available (limited calls). Can return company registration data (founding date, officers) for many jurisdictions. *Cons:* Coverage is uneven (mostly Europe/US); founder info is not always available (often only current directors). Doesn’t report funding rounds. Good for basic company metadata. (No citation available, but it’s a known open data source.)  
+- **Misc. APIs:** There is no free API specifically for funding events. (AngelList/Wellfound have *no* public API.) Some rapid-API wrappers exist (aggregating Crunchbase data), but these are often unreliable or limited. 
+
+# News Aggregators and Datasets  
+- **Kaggle Datasets (Historical):** Several community datasets (e.g. *“Indian Startup Funding”* covering 2015–17【48†L242-L249】). *Pros:* Free CSV downloads with curated columns (date, startup, investors, amount)【48†L242-L249】. *Cons:* Static and outdated (may lack recent deals), often India-only. Useful for backtesting or historical analysis, but not live data. Data quality depends on collector; some manual errors or missing rows are possible. (Founder/contact info *not* included – these are just funding logs.)  
+- **Crunchbase News / Hacker News / Blogs:** While not APIs, sites like Crunchbase News or tech blogs summarize major deals. You could scrape their HTML or subscribe via email, but there is no free structured feed (Crunchbase News has no public RSS). These sources are reliable for big funding news but require custom scraping.  
+- **Government/Industry Reports:** E.g. ETtech’s weekly “Deals Digest” (via Economic Times) or Inc42’s funding reports. These are narrative reports, not structured, and often behind login. No easy free feed/API exists.  
+
+# Company & Founder Info Platforms  
+- **Crunchbase (Web):** Lists founders and company info on each profile. *Pros:* Authoritative (startup+VC data, includes founder names and investor lists). *Cons:* Data not freely downloadable (requires login/API). Even browsing is manual. Data quality is high, but for automation one would have to scrape or use their limited API (mostly paid).  
+- **LinkedIn/AngelList:** Contain founder/team info but have **no free API**. Only manual lookup or unofficial scraping (violating terms).  
+- **OpenCorporates (again):** As above, may show official company officers (which can include founders) in government registries. Coverage: limited, may not include all startups.  
+- **Domain/Website Lookup:** Using Clearbit or similar to find company website, then parsing “About Us” pages. Not direct, but in a pipeline you could resolve domains (via Clearbit Name→Domain) and then attempt to scrape founder names. No ready API gives founders or contacts directly (except paid enrichment services).  
+
+**Pros/Cons Summary:**  
+- *RSS Feeds* (TechCrunch, Inc42, YourStory, etc.): Free, real-time news; structured (XML) but noisy (mix of relevant and irrelevant news); **no direct founder/contact info** (must extract from text).  
+- *Free APIs* (NewsAPI, Clearbit, etc.): Programmatic, semi-structured JSON; limited free quotas; do not directly yield founder details. NewsAPI gives news text; Clearbit gives basic company data.  
+- *Datasets* (Kaggle): Free and clean historical data; *static* and possibly incomplete (older, mostly India-focused).  
+- *Company Platforms* (Crunchbase, OpenCorporates): Most detailed for company/founder info, but **not fully free**. Crunchbase has the most funding/founder data【46†L84-L93】, but requires payment【46†L90-L98】. OpenCorporates is free open-data (no licensing cost) but often missing founder names.  
+
+Each source’s data quality varies. Authoritative editorial sites (TechCrunch, Inc42) and established databases (Crunchbase) are accurate, while user/aggregator data (Kaggle, scrapers) may have errors. Founder/contact info typically must be *extracted* from profiles or scraped sources, as few free feeds or APIs provide it directly. 
+
+**Sources:** Verified via official feeds and documentation【14†L108-L115】【29†L205-L211】【29†L213-L221】【62†L90-L99】【69†L18-L20】【46†L84-L93】【48†L242-L249】. These detail feed URLs, API features, and dataset contents.
