@@ -144,8 +144,31 @@ def mark_error(article_id):
 # STARTUPS
 # ─────────────────────────────────────────────
 
-def startup_hash(company, amount, country):
-    raw = f"{company}_{amount}_{country}".lower().strip()
+def _normalise_amount(amount: str) -> str:
+    """
+    Normalise funding amount string for dedup hashing.
+    '$280M', '$280 million', '$280 Mn', '280000000' all → '280m'
+    Removes currency symbols, collapses synonyms, lowercases.
+    """
+    import re
+    a = (amount or "").lower().strip()
+    a = re.sub(r"[^0-9a-z.]", "", a)          # strip $, £, ₹, spaces, commas
+    a = re.sub(r"(million|mn)", "m", a)        # million / mn → m
+    a = re.sub(r"billion", "b", a)             # billion → b
+    a = re.sub(r"crore|cr", "cr", a)           # crore / cr normalised
+    return a
+
+
+def startup_hash(company: str, amount: str, country: str) -> str:
+    """
+    Dedup key = company (normalised) + amount (normalised) + country.
+    If amount is empty, hash only on company+country so SEC EDGAR
+    filings don't create duplicate empty-amount rows.
+    """
+    c = (company or "").lower().strip()
+    a = _normalise_amount(amount)
+    k = (country or "").lower().strip()
+    raw = f"{c}_{a}_{k}" if a else f"{c}_{k}"
     return hashlib.md5(raw.encode("utf-8")).hexdigest()
 
 

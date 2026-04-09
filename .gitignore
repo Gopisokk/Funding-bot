@@ -1,4 +1,11 @@
-.env
-venv
+# Python
+__pycache__/
+*.pyc
+venv/
+
+# Database
 *.db
-__pycache__
+*.db-journal
+
+# Environment
+.env

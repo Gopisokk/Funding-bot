@@ -168,19 +168,24 @@ def validate_startup(item: dict, article_country: str) -> tuple[bool, str]:
     Validate a single extracted startup dict.
     Returns (is_valid, skip_reason).
     """
-    # Fix country if Groq got it wrong
-    if item.get("country") not in ["India", "US"]:
-        item["country"] = article_country
+    groq_country = item.get("country")
+
+    # Trust Groq's country if it returned a valid value —
+    # Groq reads the article body and correctly identifies India vs US
+    # even when a US feed (Google News) picks up India articles.
+    # Only fall back to feed tag if Groq didn't return a valid country.
+    if groq_country in ["India", "US"]:
+        item["country"] = groq_country       # keep Groq's read
+    elif article_country in ["India", "US"]:
+        item["country"] = article_country    # feed tag as fallback
+    else:
+        item["country"] = "US"               # safest default
 
     company = (item.get("company_name") or "").strip()
-    amount  = (item.get("funding_amount") or "").strip()
 
     if not company:
         return False, "no_company"
 
-    # SEC EDGAR articles don't always have amount — that's OK
-    # For RSS articles, require amount too
-    # (relaxed for sec_edgar — amount is in legal filing, not always in text)
     confidence = item.get("confidence")
     try:
         confidence = float(confidence)
