@@ -3,11 +3,42 @@ import requests
 from bs4 import BeautifulSoup
 import logging
 import re
+import socket
+import threading
 from html import unescape
 from config import RSS_FEEDS, MAX_ARTICLE_LENGTH, FUNDING_KEYWORDS
 from database import save_raw_article
 
 logger = logging.getLogger(__name__)
+
+FEED_TIMEOUT_SECONDS = 20   # max time to wait for any single RSS feed
+
+
+def _parse_feed_with_timeout(url: str, timeout: int = FEED_TIMEOUT_SECONDS):
+    """
+    feedparser.parse() has no built-in timeout — it can hang forever.
+    This wrapper runs it in a thread and returns None if it exceeds `timeout` seconds.
+    """
+    result = [None]
+    error  = [None]
+
+    def _worker():
+        try:
+            result[0] = feedparser.parse(url)
+        except Exception as e:
+            error[0] = e
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    t.join(timeout)
+
+    if t.is_alive():
+        logger.warning(f"  [TIMEOUT] feedparser timed out after {timeout}s for: {url[:60]}")
+        return None
+    if error[0]:
+        logger.error(f"  [ERROR] feedparser raised: {error[0]} for {url[:60]}")
+        return None
+    return result[0]
 
 HEADERS = {
     "User-Agent": (
@@ -107,10 +138,9 @@ def fetch_all_feeds() -> tuple[int, int]:
         country  = feed_cfg["country"]
         logger.info(f"Fetching feed: {feed_url}")
 
-        try:
-            parsed = feedparser.parse(feed_url)
-        except Exception as e:
-            logger.error(f"feedparser failed for {feed_url}: {e}")
+        parsed = _parse_feed_with_timeout(feed_url)
+        if parsed is None:
+            logger.warning(f"  Skipping feed (timeout/error): {feed_url}")
             continue
 
         if not parsed.entries:

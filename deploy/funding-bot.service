@@ -1,0 +1,19 @@
+[Unit]
+Description=Startup Funding Intelligence Telegram Bot
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/funding-bot
+Environment=PATH=/home/ubuntu/funding-bot/venv/bin:/usr/bin:/bin
+EnvironmentFile=/home/ubuntu/funding-bot/.env
+ExecStart=/home/ubuntu/funding-bot/venv/bin/python bot.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
